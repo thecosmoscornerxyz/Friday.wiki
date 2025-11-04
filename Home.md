@@ -1,0 +1,3 @@
+Welcome to the Friday wiki!
+
+After Using AI for a few months i decided i wanted to learn how local AI could work and what you can build out with it through the self-taught route. This is entirely a for fun / curiosity driven project for anyone interested or exploring something similar yourself. As of writing this (11/4/2025) i am primarily working with Ollama, specifically llama3.2 as it is what's most available / local right now
