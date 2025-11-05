@@ -86,3 +86,38 @@ cron executes rotate.brainstem.sh shortly after slot_brainstem.sh, ensuring any 
 2 0 * * * /Friday/Brainstem/rotate.brainstem.sh >> /var/log/brainstem/rotate.log 2>&1
 
 --------------------------------------------------------------------------------------------------------------------------------------------
+## check_empty_db.py
+
+This script acts as Friday's Internal Judge whenever a database looks "empty-ish". Instead of blindly deleting or archiving, it consults a local ollama model to decide what do to - keeping the system aware and adaptive
+
+1. Verifies if the database file actually exists before continuing
+2. Inspects the database, ignoring sqlite_* internals, row counts for each table, and totals all rows to determine whether the DB is truly empty or contains some data
+3. Builds an AI-readable prompt, compiling a textured text summary including: file path, table schemas, and total row count, adding clear instructions for the model to respond with one of the two **case** options:
+ a. case: keep_with_note
+ b. case: delete
+4. Calls the local Ollama model (very likely "llama3.2") sends the prompt to http://localhost:11434/api/generate, expecting a JSON with a single key "response" containing the model's verdict
+5. prints it's decision to stdout
+
+**Why it exists?**
+Some daily databases are created but never actually written to - maybe Friday was idle, or maybe logs got redirected elsewhere. Instead of just hard-coding this, it let's Friday "think" about it:
+- Maybe the schema changed and the DB is still useful
+- Maybe the system crashed mid-write
+- Maybe you just want to preserve the day's context
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+## store_brainstem.sh
+
+<img width="904" height="687" alt="storing databases into archive (brainstem friday)" src="https://github.com/user-attachments/assets/9e469842-69f8-4b38-8187-a45f71e6913a" />
+
+Archives to db_history after sweeping completed daily databases from the logs_brainstem directory and files them into a calendar based archive (YYY/MM/DD). This is the final step in Brainstem's daily Memory cycle: once rotation is done, storage makes the history permanent and tidy
+
+1. Prevent's overlapping runes by using a simple lockfile (/tmp/store_brainstem.lock) + flock to ensure only one instance runs at a time
+2. Scan's logs_brainstem for globbed db files (brainstem_log_*.db), exiting quietly if there's nothing to store
+3. Determines the destination date, parsing YYY-MM-DD from the filename "brainstem_log_YYY-MM-DD.db"
+4. Creates the db_history/<YYYY>/<MM>/<DD>/ if missing, moving the DB into the day's folder
+
+Typically runs after rotate.brainstem.sh finishes:
+5 0 * * * /Friday/Brainstem/store_brainstem.sh >> /var/log/brainstem/store.log 2>&1
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+
