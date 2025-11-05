@@ -65,8 +65,9 @@ CREATE TABLE IF NOT EXISTS brainstem_log (
 
 <img width="849" height="493" alt="Making sure  slot  always has a db in it visual (Friday Brainstem)" src="https://github.com/user-attachments/assets/bb33aa6f-74d1-4005-99b2-07fe1f51c4b9" />
 
-CRON executes the rotation shortly after midnight - a new daily .db file is created
+cron executes the rotation shortly after midnight - a new daily .db file is created
 1 0 * * * /Friday/Brainstem/rotate.brainstem.sh >> /var/log/brainstem/rotate.log 2>&1
+
 --------------------------------------------------------------------------------------------------------------------------------------------
 ## rotate.brainstem.sh
 
@@ -81,6 +82,7 @@ Without rotating our the sqlite3 databases nightly, the Brainstem would pile up 
 3. Consults check_empty_db.py for "empty-ish" cases. It's a simple _case_ returned with the only 2 options being case:delete or case:keep_with_note
 4. Moves archives into /Friday/Brainstem/logs_brainstem, keeping the slot directory clean and ready for the next day's cycle
 
-CRON executes rotate.brainstem.sh shortly after slot_brainstem.sh, ensuring any leftover files from the previous day are safely handled before store_brainstem.sh begins archving to the db-history directory
+cron executes rotate.brainstem.sh shortly after slot_brainstem.sh, ensuring any leftover files from the previous day are safely handled before store_brainstem.sh begins archving to the db-history directory
 2 0 * * * /Friday/Brainstem/rotate.brainstem.sh >> /var/log/brainstem/rotate.log 2>&1
+
 --------------------------------------------------------------------------------------------------------------------------------------------
