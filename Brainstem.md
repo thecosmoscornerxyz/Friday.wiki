@@ -36,3 +36,51 @@ This is an initial "draft" of what the foundation:
 <img width="644" height="609" alt="Screenshot 2025-11-04 at 4 30 29 PM" src="https://github.com/user-attachments/assets/6a8e5f9c-1488-417d-9706-119286e67e13" />
 
 Something needs to make sure that the **brainstem.fifo** file doesn't get too cluttered, in fact, the .fifo file _should_ be as empty as possible for any future data that get's written to it - that means something is going to need to read from the .fifo file and write to the symlinked **brainstem_slot_log** sqlite3 database. That's where the "Brainstem Watcher Daemon" comes into play - it reads from the _brainstem.fifo_ and writes to **brainstem_slot_log** in a specific format so that the database get's filled out properly. That's it.
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+## slot_brainstem.sh
+
+<img width="857" height="657" alt="Rotating Daily  Slot  Brainstem Out Visual" src="https://github.com/user-attachments/assets/451bf835-1e48-4692-acf7-97fcdf31335f" />
+
+This script is the heart of Brainstem’s daily reset cycle - every midnight, it ensures there’s a fresh active database for the current date, updates the symlink that all daemons and loggers reference, and verifies that the FIFO and directory structure are healthy. 
+
+1. Confirms Friday/Brainstem/slot_brainstem/ exists
+2. Generates today's filename: brainstem_log_YYYY-MM-DD.db and creates the database if missing with a fresh log table
+3. Replaces the old brainstem_log_slot symlink with a new one that points to the day’s DB (This symlink is what other Friday modules (like watcher_daemon.py) write to — it always points to the current active log)
+ a. if for some reason it doesn't exist, slot_brainstem.sh uses SQLite3 to create the brainstem_log table if not already present:
+
+CREATE TABLE IF NOT EXISTS brainstem_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  frid TEXT NOT NULL,
+  date TEXT NOT NULL,
+  time TEXT NOT NULL,
+  source TEXT NOT NULL,
+  content TEXT NOT NULL,
+  inserted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+4. Verifies if **brainstem.fifo** exists; creates if for some unlikely reason is missing
+ a. Applies correct permissions (660) and ownership (user:user)
+5. Detects if multiple daily DB's exist in the slot directory. If more than one is found, it triggers rotate.brainstem.sh again to clean up
+
+<img width="849" height="493" alt="Making sure  slot  always has a db in it visual (Friday Brainstem)" src="https://github.com/user-attachments/assets/bb33aa6f-74d1-4005-99b2-07fe1f51c4b9" />
+
+CRON executes the rotation shortly after midnight - a new daily .db file is created
+1 0 * * * /Friday/Brainstem/rotate.brainstem.sh >> /var/log/brainstem/rotate.log 2>&1
+--------------------------------------------------------------------------------------------------------------------------------------------
+## rotate.brainstem.sh
+
+<img width="857" height="657" alt="Rotating Daily  Slot  Brainstem Out Visual" src="https://github.com/user-attachments/assets/71061075-6450-4ad5-850e-cb696f8d5b1e" />
+
+After a new daily database is created by slot_brainstem.sh, rotate.brainstem.sh combs through the slot directory, finds yesterday's databases, and either archives or deletes them based on the response from check_empty_db.py
+
+Without rotating our the sqlite3 databases nightly, the Brainstem would pile up daily sqlite files in slot_brainstem, slowing down performance over time
+
+1. Identifies Databases eligible for rotation by reading all .db files in slot_brainstem, automatically skipping the active symlink target and / or any database named with today's date (example: brainstem_log_2025-11-04.db)
+2. Count's entries in databases by running SELECT COUNT(*) FROM brainstem_log; on each db. If rows > 0 it archives directly to the logs_brainstem database. If rows = 0 or any SQLite error is found, it sends the file to check_empty_db.py for further judgement
+3. Consults check_empty_db.py for "empty-ish" cases. It's a simple _case_ returned with the only 2 options being case:delete or case:keep_with_note
+4. Moves archives into /Friday/Brainstem/logs_brainstem, keeping the slot directory clean and ready for the next day's cycle
+
+CRON executes rotate.brainstem.sh shortly after slot_brainstem.sh, ensuring any leftover files from the previous day are safely handled before store_brainstem.sh begins archving to the db-history directory
+2 0 * * * /Friday/Brainstem/rotate.brainstem.sh >> /var/log/brainstem/rotate.log 2>&1
+--------------------------------------------------------------------------------------------------------------------------------------------
